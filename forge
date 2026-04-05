@@ -1,0 +1,380 @@
+<?php
+/**
+ * MVC Forge CLI - Générateur de CRUD & Projets (Version Elite)
+ * Utilisation : 
+ *   php forge make:crud    -> Génère un module complet (Table + Code)
+ *   php forge make:project -> Clone ce framework vers un nouvel emplacement
+ */
+
+if (php_sapi_name() !== 'cli') {
+    die("Ce script doit être lancé en ligne de commande.");
+}
+
+// Chargement de la configuration pour la connexion DB
+require_once __DIR__ . '/config/config.php';
+
+function ask($prompt, $default = '') {
+    echo $prompt . ($default ? " [$default]" : "") . ": ";
+    $input = trim(fgets(STDIN));
+    return $input ?: $default;
+}
+
+function askBool($prompt, $default = 'n') {
+    $input = strtolower(ask($prompt . " (y/n)", $default));
+    return $input === 'y';
+}
+
+function copyRecursive($source, $dest, $exclude = []) {
+    if (in_array(basename($source), $exclude)) return;
+    
+    if (is_dir($source)) {
+        if (!is_dir($dest)) mkdir($dest, 0777, true);
+        $files = scandir($source);
+        foreach ($files as $file) {
+            if ($file != "." && $file != "..") {
+                copyRecursive("$source/$file", "$dest/$file", $exclude);
+            }
+        }
+    } else {
+        copy($source, $dest);
+    }
+}
+
+$command = isset($argv[1]) ? $argv[1] : null;
+
+// ==========================================
+// COMMANDE : MAKE PROJECT
+// ==========================================
+if ($command === 'make:project') {
+    echo "\n--- 🚀 Créateur de Nouveau Projet MVC ---\n\n";
+    
+    $targetPath = ask("Emplacement du nouveau projet (ex: C:/Projets/MonApp ou MonNouveauDossier)");
+    
+    // Résolution du chemin (absolu ou relatif)
+    if (!preg_match('~^[a-z]:~i', $targetPath) && $targetPath[0] !== '/' && $targetPath[0] !== '\\') {
+        $targetPath = __DIR__ . DIRECTORY_SEPARATOR . $targetPath;
+    }
+
+    if (is_dir($targetPath)) {
+        echo "⚠️ Le dossier existe déjà. ";
+        if (!askBool("Voulez-vous fusionner/écraser ?", "n")) exit();
+    }
+
+    $appName = ask("Nom de l'application", "Nouveau Projet MVC");
+    $dbName = ask("Nom de la base de données", "ma_base_nouveau_projet");
+    $authEnabled = askBool("Activer l'authentification forcée ?", "y");
+    $regEnabled = askBool("Autoriser l'inscription publique ?", "y");
+    $showFooter = askBool("Afficher le pied de page ?", "y");
+
+    // Tentative de création de la base de données
+    echo "\n⏳ Phase 0 : Préparation de la base de données '$dbName'...\n";
+    try {
+        $tempPdo = new PDO("mysql:host=" . DB_HOST, DB_USER, DB_PASS);
+        $tempPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $tempPdo->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+        echo "✔ Base de données '$dbName' prête ou déjà existante.\n";
+    } catch (Exception $e) {
+        echo "⚠️ Note : Impossible de créer la base automatiquement (" . $e->getMessage() . ").\n";
+        echo "   Assurez-vous qu'elle existe avant de lancer l'application.\n";
+    }
+
+    echo "\n⏳ Copie des fichiers vers : $targetPath ...\n";
+    
+    // Fichiers/Dossiers à exclure pour un projet vierge
+    $excludeList = ['.git', '.gemini', 'tmp', 'DocsController.php', 'docs', 'forge_old'];
+    
+    copyRecursive(__DIR__, $targetPath, $excludeList);
+
+    // Mise à jour du config.php dans le projet cible
+    $targetConfigFile = $targetPath . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'config.php';
+    if (file_exists($targetConfigFile)) {
+        $configContent = file_get_contents($targetConfigFile);
+        
+        // Remplacements dynamiques
+        $replacements = [
+            "define('DB_NAME', '" . DB_NAME . "');" => "define('DB_NAME', '$dbName');",
+            "define('APP_NAME', '" . APP_NAME . "');" => "define('APP_NAME', '$appName');",
+            "define('AUTH_REQUIRED', " . (AUTH_REQUIRED ? 'true' : 'false') . ");" => "define('AUTH_REQUIRED', " . ($authEnabled ? 'true' : 'false') . ");",
+            "define('ALLOW_REGISTRATION', " . (ALLOW_REGISTRATION ? 'true' : 'false') . ");" => "define('ALLOW_REGISTRATION', " . ($regEnabled ? 'true' : 'false') . ");",
+            "define('SHOW_FOOTER', " . (SHOW_FOOTER ? 'true' : 'false') . ");" => "define('SHOW_FOOTER', " . ($showFooter ? 'true' : 'false') . ");"
+        ];
+        
+        $configContent = str_replace(array_keys($replacements), array_values($replacements), $configContent);
+        file_put_contents($targetConfigFile, $configContent);
+    }
+
+    echo "\nProjet créé avec succès dans : $targetPath\n";
+    echo "💡 Pour commencer : cd $targetPath && php -S localhost:8000 server.php\n";
+    exit();
+}
+
+// ==========================================
+// COMMANDE : MAKE CRUD (Originelle)
+// ==========================================
+if ($command === 'make:crud') {
+    echo "\n--- 🧙‍♂️ Générateur MVC Forge Elite ---\n\n";
+
+    $entity = ask("Nom de l'entité (ex: Article)");
+    $tableName = ask("Nom de la table en BD", strtolower($entity) . 's');
+
+    $columns = [];
+    $addMore = true;
+
+    while ($addMore) {
+        echo "\n--- Configuration de la Colonne ---\n";
+        $key = ask("Clé technique de la colonne (ex: titre, prix)");
+        $label = ask("Label d'affichage (ex: Titre de l'Article)");
+        
+        $sqlType = "VARCHAR(255)";
+        $isRelation = askBool("Est-ce une relation (clé étrangère) ?");
+        $relationTable = "";
+        $relationLabel = "name";
+
+        if ($isRelation) {
+            $sqlType = "INT";
+            $relationTable = ask("Table de relation (ex: categories)");
+            $relationLabel = ask("Champ à afficher de la table $relationTable", "name");
+        } else {
+            $sqlType = ask("Type SQL (ex: VARCHAR(255), TEXT, INT, DECIMAL(10,2), DATE)", "VARCHAR(255)");
+        }
+
+        $columns[] = [
+            'key' => $key,
+            'label' => $label,
+            'sqlType' => $sqlType,
+            'isRelation' => $isRelation,
+            'relationTable' => $relationTable,
+            'relationLabel' => $relationLabel
+        ];
+
+        $addMore = askBool("Ajouter une autre colonne ?");
+    }
+
+    echo "\n⏳ Phase 1 : Création de la table '$tableName' dans MySQL...\n";
+
+    try {
+        $sql = "CREATE TABLE IF NOT EXISTS `$tableName` (\n";
+        $sql .= "  `id` INT AUTO_INCREMENT PRIMARY KEY,\n";
+        
+        $fks = [];
+        foreach ($columns as $col) {
+            $sql .= "  `{$col['key']}` {$col['sqlType']},\n";
+            if ($col['isRelation']) {
+                $fks[] = "  FOREIGN KEY (`{$col['key']}`) REFERENCES `{$col['relationTable']}`(`id`) ON DELETE SET NULL";
+            }
+        }
+        
+        $sql .= "  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP";
+        
+        if (!empty($fks)) {
+            $sql .= ",\n" . implode(",\n", $fks);
+        }
+        
+        $sql .= "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+        
+        $pdo->exec($sql);
+        echo "✔ Table '$tableName' créée avec succès.\n";
+    } catch (Exception $e) {
+        echo "❌ Erreur SQL : " . $e->getMessage() . "\n";
+        if (!askBool("Continuer quand même la génération du code ?")) exit(1);
+    }
+
+    echo "\n⏳ Phase 2 : Génération du code PHP...\n";
+
+    // 1. Création du Contrôleur
+    $controllerName = ucwords($entity) . 'Controller';
+    $controllerFile = __DIR__ . '/app/controllers/' . $controllerName . '.php';
+
+    $colsMappingCode = "";
+    foreach ($columns as $col) {
+        $displayKey = $col['isRelation'] ? strtolower($col['relationTable']) . '_name' : $col['key'];
+        $colsMappingCode .= "                '{$displayKey}' => '{$col['label']}',\n";
+    }
+
+    $joinCode = "";
+    $selectFields = "$tableName.*";
+    foreach ($columns as $col) {
+        if ($col['isRelation']) {
+            $relTable = $col['relationTable'];
+            $relLabel = $col['relationLabel'];
+            $relName = strtolower($relTable) . '_name';
+            $selectFields .= ", $relTable.$relLabel as $relName";
+            $joinCode .= "                  LEFT JOIN $relTable ON $tableName.{$col['key']} = $relTable.id \n";
+        }
+    }
+
+    $fetchRelationsCode = "";
+    foreach ($columns as $col) {
+        if ($col['isRelation']) {
+            $relTable = $col['relationTable'];
+            $fetchRelationsCode .= "        \$data['{$relTable}'] = findAll('{$relTable}', '{$col['relationLabel']} ASC');\n";
+        }
+    }
+
+    $storeDataCode = "";
+    foreach ($columns as $col) {
+        if ($col['sqlType'] == 'INT' || $col['isRelation']) {
+            $storeDataCode .= "                '{$col['key']}' => \$_POST['{$col['key']}'] ?: null,\n";
+        } elseif (strpos($col['sqlType'], 'DECIMAL') !== false) {
+            $storeDataCode .= "                '{$col['key']}' => (float)\$_POST['{$col['key']}'],\n";
+        } else {
+            $storeDataCode .= "                '{$col['key']}' => trim(\$_POST['{$col['key']}']),\n";
+        }
+    }
+
+    $controllerTemplate = "<?php
+class $controllerName extends Controller {
+    public function __construct() {
+        \$this->checkAuth();
+    }
+
+    public function index() {
+        global \$pdo;
+        
+        // Requête avec jointures automatiques si nécessaire
+        \$query = \"SELECT $selectFields 
+                  FROM $tableName 
+$joinCode                  ORDER BY $tableName.id DESC\";
+        
+        \$stmt = \$pdo->query(\$query);
+        \$items = \$stmt->fetchAll();
+
+        \$data = [
+            'title' => 'Gestion de $entity',
+            'items' => \$items,
+            'columns' => [
+$colsMappingCode            ]
+        ];
+
+        // Récupération des données liées pour les formulaires
+$fetchRelationsCode
+        \$this->view('" . strtolower($entity) . "/index', \$data);
+    }
+
+    public function add() {
+        if (\$_SERVER['REQUEST_METHOD'] == 'POST') {
+            \$data = [
+$storeDataCode            ];
+            
+            if (create('$tableName', \$data)) {
+                redirectWith(BASE_URL . '/" . strtolower($entity) . "', '$entity ajouté avec succès !');
+            }
+        }
+    }
+
+    public function edit(\$id) {
+        if (\$_SERVER['REQUEST_METHOD'] == 'POST') {
+            \$data = [
+$storeDataCode            ];
+            if (update('$tableName', \$id, \$data)) {
+                redirectWith(BASE_URL . '/" . strtolower($entity) . "', '$entity mis à jour !');
+            }
+        }
+
+        \$item = findById('$tableName', \$id);
+        \$data = [
+            'title' => 'Modifier $entity',
+            'item' => \$item
+        ];
+$fetchRelationsCode
+        \$this->view('" . strtolower($entity) . "/edit', \$data);
+    }
+
+    public function delete(\$id) {
+        if (delete('$tableName', \$id)) {
+            redirectWith(BASE_URL . '/" . strtolower($entity) . "', '$entity supprimé.');
+        }
+    }
+}
+";
+
+    file_put_contents($controllerFile, $controllerTemplate);
+
+    // 2. Création des Vues
+    $viewDir = __DIR__ . '/app/views/' . strtolower($entity);
+    if (!is_dir($viewDir)) mkdir($viewDir, 0777, true);
+
+    $inputsCode = "";
+    foreach ($columns as $col) {
+        if ($col['isRelation']) {
+            $inputsCode .= "                        renderSelect('{$col['key']}', '{$col['label']}', \$data['{$col['relationTable']}'], 'id', '{$col['relationLabel']}');\n";
+        } else {
+            $type = (stripos($col['sqlType'], 'INT') !== false || stripos($col['sqlType'], 'DECIMAL') !== false) ? 'number' : 'text';
+            $inputsCode .= "                        renderInput('{$col['key']}', '{$col['label']}', '$type', '', true);\n";
+        }
+    }
+
+    $idxTpl = "<?php require_once APPROOT . '/views/inc/header.php'; ?>
+<div class=\"container py-5\">
+    <div class=\"row mb-4 align-items-center\">
+        <div class=\"col\">
+            <h1 class=\"fw-bold\"><?php echo \$data['title']; ?></h1>
+        </div>
+        <div class=\"col-auto\">
+            <button class=\"btn btn-primary px-4 shadow-sm\" data-bs-toggle=\"modal\" data-bs-target=\"#addModal\">
+                <i class=\"bi bi-plus-lg me-2\"></i>Ajouter $entity
+            </button>
+        </div>
+    </div>
+    <?php renderTable(\$data['items'], \$data['columns'], true, '" . strtolower($entity) . "'); ?>
+</div>
+
+<div class=\"modal fade\" id=\"addModal\" tabindex=\"-1\">
+    <div class=\"modal-dialog modal-dialog-centered\">
+        <div class=\"modal-content border-0 shadow\">
+            <div class=\"modal-header\">
+                <h5 class=\"modal-title fw-bold\">Nouveau $entity</h5>
+                <button type=\"button\" class=\"btn-close\" data-bs-dismiss=\"modal\"></button>
+            </div>
+            <div class=\"modal-body p-4\">
+                <form action=\"<?php echo BASE_URL; ?>/" . strtolower($entity) . "/add\" method=\"POST\">
+$inputsCode                    <div class=\"d-grid mt-4\">
+                        <button type=\"submit\" class=\"btn btn-primary\">Enregistrer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<?php require_once APPROOT . '/views/inc/footer.php'; ?>";
+    file_put_contents($viewDir . '/index.php', $idxTpl);
+
+    $editInputsCode = "";
+    foreach ($columns as $col) {
+        if ($col['isRelation']) {
+            $editInputsCode .= "                    renderSelect('{$col['key']}', '{$col['label']}', \$data['{$col['relationTable']}'], 'id', '{$col['relationLabel']}', \$data['item']['{$col['key']}']);\n";
+        } else {
+            $type = (stripos($col['sqlType'], 'INT') !== false || stripos($col['sqlType'], 'DECIMAL') !== false) ? 'number' : 'text';
+            $editInputsCode .= "                    renderInput('{$col['key']}', '{$col['label']}', '$type', \$data['item']['{$col['key']}'], true);\n";
+        }
+    }
+
+    $editTpl = "<?php require_once APPROOT . '/views/inc/header.php'; ?>
+<div class=\"row justify-content-center py-5\">
+    <div class=\"col-md-6 col-lg-5\">
+        <div class=\"card border-0 shadow-sm p-4\">
+            <div class=\"d-flex justify-content-between mb-4\">
+                <h1 class=\"h4 fw-bold mb-0\"><?php echo \$data['title']; ?></h1>
+                <a href=\"<?php echo BASE_URL; ?>/" . strtolower($entity) . "\" class=\"btn btn-sm btn-outline-secondary\">Retour</a>
+            </div>
+            <form action=\"<?php echo BASE_URL; ?>/" . strtolower($entity) . "/edit/<?php echo \$data['item']['id']; ?>\" method=\"POST\">
+$editInputsCode                <div class=\"d-grid mt-4\">
+                    <button type=\"submit\" class=\"btn btn-primary\">Modifier $entity</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php require_once APPROOT . '/views/inc/footer.php'; ?>";
+    file_put_contents($viewDir . '/edit.php', $editTpl);
+
+    echo "✔ Vues Index & Edition créées.\n";
+    echo "\n🚀 Terminé ! La table '$tableName' est prête ET le code est généré.\n";
+    exit();
+}
+
+// Si la commande n'est pas reconnue
+echo "Usage:\n";
+echo "  php forge make:crud    -> Créer un module complet\n";
+echo "  php forge make:project -> Créer un nouveau projet vierge\n";
+exit(1);
