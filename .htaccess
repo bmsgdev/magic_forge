@@ -1,0 +1,21 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine on
+    # Ne pas boucler si on est déjà dans public
+    RewriteCond %{REQUEST_URI} !^/public/
+
+    # Si on demande un dossier d'assets, on redirige vers public/
+    RewriteRule ^(css|js|img|fonts|assets)/(.*)$ public/$1/$2 [L]
+
+    # Rediriger l'index vers public
+    RewriteRule ^$ public/ [L]
+    
+    # FORCE : Toujours passer par le routeur pour les routes 'forge', 
+    # même si le fichier CLI physique 'forge' existe (évite le 403 ou le dump de code)
+    RewriteRule ^forge$ public/index.php?url=forge [L,QSA]
+    RewriteRule ^forge/(.*)$ public/index.php?url=forge/$1 [L,QSA]
+
+    # Rediriger tout ce qui n'est pas un fichier vers le routeur
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ public/index.php?url=$1 [L,QSA]
+</IfModule>

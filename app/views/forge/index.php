@@ -15,6 +15,18 @@
             </a>
         </div>
     </div>
+    
+    <?php if (isset($data['dbError']) && $data['dbError']): ?>
+        <div class="alert alert-danger shadow-sm border-0 mb-4 py-3">
+            <h5 class="alert-heading fw-bold small mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i>Erreur SQL / Connexion</h5>
+            <p class="mb-0 small"><?php echo $data['dbError']; ?></p>
+            <hr class="opacity-10">
+            <div class="d-flex gap-2">
+                <a href="<?php echo BASE_URL; ?>/forge/newProject" class="btn btn-sm btn-danger shadow-sm px-3">Créer un nouveau projet & base</a>
+                <button onclick="location.reload()" class="btn btn-sm btn-outline-danger px-3">Réessayer</button>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <!-- Liste des tables existantes -->
     <div class="card border-0 shadow-sm mb-5">
@@ -112,11 +124,18 @@
             </div>
         </div>
         <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100 bg-dark text-white">
-                <div class="card-body d-flex flex-column justify-content-center text-center p-5">
-                    <i class="bi bi-magic display-1 mb-3 text-primary opacity-50"></i>
-                    <h4 class="fw-bold">Prêt pour le prochain module?</h4>
-                    <p class="text-secondary">Utilisez le générateur pour créer vos listes, formulaires et bases de données en quelques secondes.</p>
+            <div class="card border-0 shadow-sm border-start border-4 border-success h-100 p-4">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="bg-success bg-opacity-10 p-3 rounded-circle me-3">
+                        <i class="bi bi-folder-plus h2 text-success mb-0"></i>
+                    </div>
+                    <h4 class="fw-bold mb-0">Nouveau Projet</h4>
+                </div>
+                <p class="text-muted small">Clonez ce framework vers un nouveau dossier (ex: dans le dossier <code>www</code> ou <code>htdocs</code>) pour démarrer un projet frais tout en gardant cette base intacte.</p>
+                <div class="mt-auto d-grid">
+                    <a href="<?php echo BASE_URL; ?>/forge/newProject" class="btn btn-success fw-bold shadow-sm py-2">
+                        Initialiser une nouvelle copie
+                    </a>
                 </div>
             </div>
         </div>

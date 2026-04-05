@@ -98,9 +98,14 @@ $types = [
                                     <?php endforeach; ?>
                                 </select>
                                 <div id="rel-label-container-<?php echo $i; ?>">
-                                    <select name="cols[<?php echo $i; ?>][rel_label]" id="rel-label-<?php echo $i; ?>" class="form-select form-select-sm col-rel-label">
-                                        <option value="<?php echo htmlspecialchars($col['rel_label'] ?? 'name'); ?>"><?php echo htmlspecialchars($col['rel_label'] ?? 'name'); ?></option>
+                                    <select name="cols[<?php echo $i; ?>][rel_label][]" id="rel-label-<?php echo $i; ?>" class="form-select form-select-sm col-rel-label" multiple title="Maintenez CTRL pour choisir plusieurs">
+                                        <?php 
+                                        $lbls = explode(',', $col['rel_label'] ?? 'name');
+                                        foreach($lbls as $lb): ?>
+                                            <option value="<?php echo htmlspecialchars($lb); ?>" selected><?php echo htmlspecialchars($lb); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
+                                    <div class="text-muted" style="font-size: 0.65rem">Maintenez CTRL pour multi-sélection</div>
                                 </div>
                             </div>
                         </div>
@@ -159,9 +164,10 @@ function ajouterColonne() {
                     ${tableOpts}
                 </select>
                 <div id="rel-label-container-${i}">
-                    <select name="cols[${i}][rel_label][]" id="rel-label-${i}" class="form-select form-select-sm col-rel-label" multiple title="Maintenez CTRL pour plusieurs">
-                        <option value="name">name (par défaut)</option>
+                    <select name="cols[${i}][rel_label][]" id="rel-label-${i}" class="form-select form-select-sm col-rel-label" multiple title="Maintenez CTRL pour choisir plusieurs">
+                        <option value="name">name</option>
                     </select>
+                    <div class="text-muted" style="font-size: 0.65rem">Maintenez CTRL pour multi-sélection</div>
                 </div>
             </div>
         </div>
@@ -230,7 +236,8 @@ function toggleRelation(selectEl, idx) {
 async function fetchColumns(selectEl, idx) {
     const tableName = selectEl.value;
     const labelSelect = document.getElementById('rel-label-' + idx);
-    if (!tableName) return;
+    if (!tableName || !labelSelect) return;
+    
     labelSelect.innerHTML = '<option value="">Chargement...</option>';
     try {
         const response = await fetch(`${BASE_URL}/forge/getTableColumns/${tableName}`);
@@ -240,28 +247,28 @@ async function fetchColumns(selectEl, idx) {
             const opt = document.createElement('option');
             opt.value = col;
             opt.textContent = col;
-            if (['nom', 'name', 'libelle', 'title', 'prenom'].includes(col.toLowerCase())) opt.selected = true;
+            if (['nom', 'name', 'libelle', 'title', 'prenom', 'label'].includes(col.toLowerCase())) opt.selected = true;
             labelSelect.appendChild(opt);
         });
-        // Si plusieurs sont sélectionnés par défaut, force le multiple
         labelSelect.multiple = true;
-        labelSelect.setAttribute('title', 'Maintenez Ctrl pour choisir plusieurs champs à concaténer');
     } catch (e) {
         labelSelect.innerHTML = '<option value="name">name</option>';
     }
 }
 
 // Intercepter la soumission pour transformer les tableaux rel_label[] en chaînes à virgules
-document.querySelector('form').addEventListener('submit', function(e) {
-    const selects = document.querySelectorAll('select[multiple].col-rel-label');
+document.getElementById('forgeForm').addEventListener('submit', function(e) {
+    const selects = document.querySelectorAll('select.col-rel-label');
     selects.forEach(sel => {
         const values = Array.from(sel.selectedOptions).map(o => o.value);
-        const hidden = document.createElement('input');
-        hidden.type = 'hidden';
-        hidden.name = sel.name.replace('[]', '');
-        hidden.value = values.join(',');
-        sel.name = 'temp_multiselect'; // Évite le conflit
-        this.appendChild(hidden);
+        if (values.length > 0) {
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = sel.name.replace('[]', '');
+            hidden.value = values.join(',');
+            sel.name = 'temp_multiselect_' + Math.random(); // Évite le conflit
+            this.appendChild(hidden);
+        }
     });
 });
 </script>
