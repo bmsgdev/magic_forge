@@ -4,14 +4,18 @@ Magic Forge MVC est un framework PHP moderne, robuste et ultra-rapide conçu pou
 
 ## Démarrage Rapide
 
-1. **Serveur** : Lancez le serveur local :
+Le framework est conçu pour générer des projets vierges et isolés. **Ne travaillez jamais directement dans ce dossier de base.**
+
+1. **Création d'un projet** : Initiez un nouvel espace de travail :
    ```bash
-   php -S localhost:8000 server.php
+   php forge make:project
    ```
-2. **Base de Données** : Configurez vos accès dans `config/config.php`.
-   ```php
-   define('DB_HOST', 'localhost');
-   define('DB_NAME', 'votre_base');
+   *Le script vous demandera l'emplacement cible et créera automatiquement la base de données.*
+
+2. **Accès au projet** : Déplacez-vous dans votre nouveau dossier et lancez le serveur :
+   ```bash
+   cd chemin/vers/mon-projet
+   php -S localhost:8000 server.php
    ```
 
 ---
