@@ -30,7 +30,8 @@
         <?php 
         $showAppNav = (!AUTH_REQUIRED || isLoggedIn());
         $showTools = (SHOW_DOCS || ENABLE_WEB_FORGE);
-        $sidebarVisible = (MENU_LAYOUT === 'side' && (($showAppNav && !empty($modules)) || $showTools));
+        // Sidebar visible si configuée en 'side', peu importe le contenu (évite le saut vers le menu top)
+        $sidebarVisible = (MENU_LAYOUT === 'side');
         ?>
 
         <?php if($sidebarVisible): ?>
