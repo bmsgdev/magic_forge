@@ -130,12 +130,22 @@ if ($command === 'make:crud') {
         $relationTable = "";
         $relationLabel = "name";
 
+        $isEnum = false;
+        $enumValues = [];
         if ($isRelation) {
             $sqlType = "INT";
             $relationTable = ask("Table de relation (ex: categories)");
             $relationLabel = ask("Champ à afficher de la table $relationTable", "name");
         } else {
-            $sqlType = ask("Type SQL (ex: VARCHAR(255), TEXT, INT, DECIMAL(10,2), DATE)", "VARCHAR(255)");
+            if (askBool("Est-ce un champ de type ENUM (liste de choix fixe) ?")) {
+                $isEnum = true;
+                $optionsStr = ask("Entrez les options séparées par des virgules (ex: Actif,Inactif,En attente)");
+                $enumValues = array_map('trim', explode(',', $optionsStr));
+                $sqlValues = "'" . implode("','", array_map('addslashes', $enumValues)) . "'";
+                $sqlType = "ENUM($sqlValues)";
+            } else {
+                $sqlType = ask("Type SQL (ex: VARCHAR(255), TEXT, INT, DECIMAL(10,2), DATE)", "VARCHAR(255)");
+            }
         }
 
         $columns[] = [
@@ -144,7 +154,9 @@ if ($command === 'make:crud') {
             'sqlType' => $sqlType,
             'isRelation' => $isRelation,
             'relationTable' => $relationTable,
-            'relationLabel' => $relationLabel
+            'relationLabel' => $relationLabel,
+            'isEnum' => $isEnum,
+            'enumValues' => $enumValues
         ];
 
         $addMore = askBool("Ajouter une autre colonne ?");
@@ -298,6 +310,9 @@ $fetchRelationsCode
     foreach ($columns as $col) {
         if ($col['isRelation']) {
             $inputsCode .= "                        renderSelect('{$col['key']}', '{$col['label']}', \$data['{$col['relationTable']}'], 'id', '{$col['relationLabel']}');\n";
+        } elseif ($col['isEnum']) {
+            $enumArray = "['" . implode("', '", array_map('addslashes', $col['enumValues'])) . "']";
+            $inputsCode .= "                        renderEnumSelect('{$col['key']}', '{$col['label']}', {$enumArray});\n";
         } else {
             $type = (stripos($col['sqlType'], 'INT') !== false || stripos($col['sqlType'], 'DECIMAL') !== false) ? 'number' : 'text';
             $inputsCode .= "                        renderInput('{$col['key']}', '{$col['label']}', '$type', '', true);\n";
@@ -343,6 +358,9 @@ $inputsCode                    <div class=\"d-grid mt-4\">
     foreach ($columns as $col) {
         if ($col['isRelation']) {
             $editInputsCode .= "                    renderSelect('{$col['key']}', '{$col['label']}', \$data['{$col['relationTable']}'], 'id', '{$col['relationLabel']}', \$data['item']['{$col['key']}']);\n";
+        } elseif ($col['isEnum']) {
+            $enumArray = "['" . implode("', '", array_map('addslashes', $col['enumValues'])) . "']";
+            $editInputsCode .= "                    renderEnumSelect('{$col['key']}', '{$col['label']}', {$enumArray}, \$data['item']['{$col['key']}']);\n";
         } else {
             $type = (stripos($col['sqlType'], 'INT') !== false || stripos($col['sqlType'], 'DECIMAL') !== false) ? 'number' : 'text';
             $editInputsCode .= "                    renderInput('{$col['key']}', '{$col['label']}', '$type', \$data['item']['{$col['key']}'], true);\n";

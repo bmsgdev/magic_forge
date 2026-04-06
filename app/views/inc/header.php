@@ -116,7 +116,11 @@ $modules = file_exists($menuFile) ? include($menuFile) : [];
                     <li><a href="<?php echo BASE_URL; ?>/docs"><i class="bi bi-journal-code"></i> Documentation</a></li>
                 <?php endif; ?>
                 <?php if(ENABLE_WEB_FORGE): ?>
-                    <li><a href="<?php echo BASE_URL; ?>/forge" class="text-primary fw-bold"><i class="bi bi-hammer"></i> Administration</a></li>
+                    <li class="nav-divider small text-muted text-uppercase fw-bold opacity-50 px-3 mt-4 mb-2" style="font-size: 0.65rem">Forge Tools</li>
+                    <li><a href="<?php echo BASE_URL; ?>/forge/dashboard" class="text-primary fw-bold"><i class="bi bi-hammer"></i> Dashboard SQL</a></li>
+                    <?php if(defined('IS_GENERATOR') && IS_GENERATOR): ?>
+                        <li><a href="<?php echo BASE_URL; ?>/forge" class="text-success fw-bold"><i class="bi bi-rocket-takeoff"></i> Nouveau Projet</a></li>
+                    <?php endif; ?>
                 <?php endif; ?>
             <?php endif; ?>
         </ul>

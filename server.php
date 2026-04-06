@@ -1,6 +1,7 @@
-<?php
-// Routeur pour le serveur PHP intégré
+// Routeur pour le serveur PHP intégré (built-in server)
 // Utilisation : php -S localhost:8000 server.php
+// NOTE : Pour XAMPP / Apache, utilisez directement le dossier racine. 
+// Le fichier .htaccess à la racine gère déjà la redirection automatique vers public/.
 
 $uri  = urldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
 $file = __DIR__ . '/public' . $uri;

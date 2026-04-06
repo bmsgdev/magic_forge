@@ -1,75 +1,81 @@
-# Magic Forge MVC - Framework PHP Professionnel
+# Magic Forge MVC Framework
 
-Magic Forge MVC est un framework PHP moderne, robuste et ultra-rapide conçu pour la création instantanée d'applications CRUD. Il combine la clarté du modèle MVC avec une automatisation avancée de la base de données et de l'authentification.
+Magic Forge MVC est un écosystème PHP professionnel conçu pour la génération et la gestion ultra-rapide de modules de données. Basé sur une architecture MVC propre et légère, il automatise l'intégralité du cycle de vie d'un projet, de la création de la base de données à la génération de code sécurisé.
 
-## Démarrage Rapide
+## Workflow de Développement
 
-Le framework est conçu pour générer des projets vierges et isolés. **Ne travaillez jamais directement dans ce dossier de base.**
+Ce framework est un "Générateur de Projets". Pour garantir la propreté de votre travail, suivez systématiquement ce cycle :
 
-1. **Création d'un projet** : Initiez un nouvel espace de travail :
-   ```bash
-   php forge make:project
-   ```
-   *Le script vous demandera l'emplacement cible et créera automatiquement la base de données.*
-
-2. **Accès au projet** : Déplacez-vous dans votre nouveau dossier et lancez le serveur :
-   ```bash
-   cd chemin/vers/mon-projet
-   php -S localhost:8000 server.php
-   ```
+1. **Génération initiale** : N'éditez pas ce dossier source. Utilisez-le pour engendrer un nouveau projet vierge.
+2. **Développement isolé** : Travaillez uniquement dans le dossier projet généré.
+3. **Mise à jour à chaud** : Utilisez la Forge Web ou le CLI pour modifier vos structures sans casser votre code.
 
 ---
 
-## Architecture Système
+## Démarrage Rapide en 3 Étapes
 
-*   **app/core/** : Moteur central (Routeur, Contrôleur de base, Sessions sécurisées).
-*   **app/controllers/** : Logique métier des modules générés.
-*   **app/views/** : Interfaces utilisateur (Bootstrap 5 natif, 100% local).
-*   **app/helpers/** : Bibliothèque de fonctions (Auth, CRUD, UI Helpers).
-*   **public/** : Point d'entrée et assets statiques (CSS, JS, Fonts).
+Il est impératif de commencer par la création d'un nouvel espace de travail :
 
----
+### 1. Initialiser le Projet
+Lancez la commande suivante depuis ce dossier :
+```bash
+php forge make:project
+```
+*Le script créera le dossier cible, configurera l'application et tentera de créer automatiquement la base de données MySQL.*
 
-## Le Magic Forge (Administration & Génération)
+### 2. Lancer le Projet
+Déplacez-vous dans votre nouveau dossier et démarrez le serveur :
+```bash
+cd chemin/vers/votre-projet
+php -S localhost:8000 server.php
+```
 
-### Interface Web (Dashboard Admin)
-Accédez à **/forge** pour piloter votre projet :
-*   **Gestion de Table** : Créez, modifiez (ALTER), videz (TRUNCATE) ou supprimez (DROP) des tables.
-*   **Relations Avancées** : Configurez des clés étrangères avec concaténation multi-colonnes (ex: afficher "Nom Prénom") persistée via les commentaires SQL.
-*   **Générateur MVC** : Créez le code complet pour n'importe quelle table SQL avec réorganisation des colonnes par Drag & Drop.
-*   **Console SQL** : Exécutez des requêtes directement depuis le navigateur.
-
-### Console CLI (Terminal)
-*   **php forge make:project** : Initialise un nouveau projet dans un dossier cible avec création automatique de la base de données.
-*   **php forge make:crud** : Génère une table et son module complet en ligne de commande.
-
----
-
-## Authentification Dynamique
-
-Le système d'authentification est totalement configurable dans `config/config.php` :
-*   **AUTH_REQUIRED** : Verrouille l'accès aux modules applicatifs si activé.
-*   **AUTH_TABLE** / **AUTH_EMAIL_COL** / **AUTH_PASS_COL** : Définissez votre propre table d'utilisateurs et vos propres colonnes de connexion.
-*   **Inscription Dynamique** : Le formulaire d'inscription détecte automatiquement les champs ajoutés manuellement en vue pour les enregistrer en base s'ils existent dans la table.
-*   **Navigation Intelligente** : La barre latérale (Sidebar) et le menu supérieur s'adaptent automatiquement selon que l'utilisateur est connecté ou non.
+### 3. Accéder à l'Administration
+Ouvrez votre navigateur sur :
+- **Accueil** : http://localhost:8000
+- **Admin Forge** : http://localhost:8000/forge
 
 ---
 
-## Arsenal des Helpers
+## Fonctionnalités "Elite"
 
-### UI Helpers
-*   **renderTable()** : Génération de tableaux de données avec détection de types (Images, Prix, Badges, Relations).
-*   **renderInput()** / **renderSelect()** : Création rapide de champs de formulaire.
-*   **Pagination automatique** : Intégrée pour tous les listages.
+### Magic Forge Web (Générateur & ALTER)
+L'interface `/forge` permet de piloter votre base de données sans phpMyAdmin :
+* **Gestion Dynamique** : Création, modification et suppression de tables à la volée.
+* **Relations Intelligentes** : Définition de clés étrangères avec concaténation de colonnes (ex: Nom + Prénom) persistée via métadonnées SQL.
+* **Génération MVC 1-Click** : Production instantanée de contrôleurs, modèles et vues avec Drag & Drop pour l'ordre des colonnes.
+* **Nettoyage Automatique** : Lors de la suppression d'une colonne, le système détecte et supprime les contraintes de clés étrangères associées.
 
-### Database Helpers
-*   **findAll()** / **findById()** / **findOneWhere()**
-*   **create()** / **update()** / **delete()**
-*   **uploadFile()** : Gestion sécurisée des téléchargements d'images et documents.
+### Authentification Adaptative
+Le framework propose un système de sécurité global et flexible :
+* **Login Forcé** : Masquage automatique de la navigation applicative pour les non-connectés.
+* **Mapping Dynamique** : Personnalisez la table utilisateur, la colonne login et la colonne mot de passe via `config.php`.
+* **Inscription Déductive** : Le système d'inscription détecte seul les nouveaux champs ajoutés à la base et au formulaire.
+* **Layout Intelligent** : La barre latérale et le menu supérieur s'adaptent dynamiquement à l'état de session et aux droits d'accès.
+
+### Arsenal de Helpers Techniques
+* **renderTable()** : Génération de tableaux riches avec badges, icônes, détection d'images et liens de relation.
+* **Database CRUD** : Méthodes simplifiées pour le cycle de vie complet des données (`create`, `update`, `delete`, `findAll`, `findOneWhere`).
+* **Upload Sécurisé** : Gestion des fichiers et images avec nettoyage des noms.
 
 ---
 
-## Documentation
-Une documentation technique avec tous les snippets de code est intégrée et accessible via **/docs**.
+## Structure du Projet
 
-*Conçu pour la performance, la flexibilité et le développement rapide.*
+L'architecture suit scrupuleusement les standards MVC :
+- **app/core/** : Noyau (Routeur, Base Controller).
+- **app/controllers/** : Gestionnaires de modules.
+- **app/views/** : Templates HTML/PHP (Bootstrap 5 natif).
+- **app/helpers/** : Moteur de rendu et utilitaires métier.
+- **public/** : Assets statiques et environnement client.
+
+---
+
+## Configuration (`config/config.php`)
+
+Centralisez vos réglages en quelques lignes :
+- `AUTH_REQUIRED` : Verrouillage total de l'application.
+- `ENABLE_WEB_FORGE` : Activation des outils de génération.
+- `MENU_LAYOUT` : Basculez entre 'side' (latéral) et 'top' (horizontal) instantanément.
+
+*Conçu par des experts pour des experts. Optimisé pour la performance et la fiabilité.*

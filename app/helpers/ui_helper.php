@@ -241,6 +241,23 @@ function renderSelect(string $name, string $label, array $options = [], string $
 }
 
 /**
+ * Génère une liste déroulante (select) spécifique pour les types ENUM.
+ *
+ * @param string $name      Attribut name
+ * @param string $label     Libellé
+ * @param array  $options   Tableau simple de valeurs (ex: ['Draft', 'Published'])
+ * @param mixed  $selected  Valeur actuellement sélectionnée
+ * @param bool   $required  Champ obligatoire
+ */
+function renderEnumSelect(string $name, string $label, array $options = [], mixed $selected = '', bool $required = false): void {
+    $formattedOptions = [];
+    foreach ($options as $opt) {
+        $formattedOptions[] = ['id' => $opt, 'label' => $opt];
+    }
+    renderSelect($name, $label, $formattedOptions, 'id', 'label', $selected, $required);
+}
+
+/**
  * Génère un interrupteur on/off (switch Bootstrap).
  *
  * @param string $name    Attribut name

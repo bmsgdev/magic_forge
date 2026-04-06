@@ -14,20 +14,42 @@ class ForgeController extends Controller {
     /**
      * Dashboard : Liste de toutes les tables avec nombre de lignes
      */
+    /**
+     * Entrée principale de la Forge : Formulaire de création de projet
+     */
     public function index() {
+        if (!defined('IS_GENERATOR') || !IS_GENERATOR) {
+            return $this->dashboard();
+        }
+        $this->view('forge/new_project', ['title' => 'Initialiser un nouveau projet']);
+    }
+
+    /**
+     * Dashboard d'administration : Gérer les tables et l'auth
+     */
+    public function dashboard() {
         global $pdo;
         $tables = [];
-        try {
-            $stmt = $pdo->query("SHOW TABLES");
+        $dbError = null;
+        if (!$pdo) {
+            $dbError = "La base de données n'existe pas. Utilisez la Forge pour la créer ou modifiez config.php.";
+        } else {
+            try {
+                $stmt = $pdo->query("SHOW TABLES");
             $rawTables = $stmt->fetchAll(PDO::FETCH_COLUMN);
             foreach ($rawTables as $table) {
                 $countStmt = $pdo->query("SELECT COUNT(*) FROM `$table`");
                 $tables[] = ['name' => $table, 'count' => $countStmt->fetchColumn()];
             }
-        } catch (Exception $e) {
-            $tables = [];
+            } catch (Exception $e) {
+                $dbError = "Erreur SQL : " . $e->getMessage();
+            }
         }
-        $this->view('forge/index', ['title' => 'Administration Forge', 'tables' => $tables]);
+        $this->view('forge/index', [
+            'title'   => 'Administration Forge', 
+            'tables'  => $tables,
+            'dbError' => $dbError
+        ]);
     }
 
     /**
@@ -113,7 +135,8 @@ class ForgeController extends Controller {
         $this->view('forge/create', [
             'title'          => 'Nouveau Module',
             'sticky'         => $sticky,
-            'existingTables' => $existingTables
+            'existingTables' => $existingTables,
+            'dbConnected'    => ($pdo !== null)
         ]);
     }
 
@@ -172,13 +195,20 @@ class ForgeController extends Controller {
                         case 'DATETIME':
                             $sql .= "  `$cKey` DATETIME NULL $comment,\n"; break;
                         case 'EMAIL':
-                            $sql .= "  `$cKey` VARCHAR(255) NOT NULL $comment,\n"; break;
+                            $sql .= "  `$cKey` VARCHAR(255) NOT NULL $comment,\n";
+                            break;
                         case 'RELATION':
                             $sql .= "  `$cKey` INT NULL $comment,\n";
                             $relTable = $col['rel_table'] ?? '';
                             if (!empty($relTable)) {
                                 $fkSql[] = "  CONSTRAINT `fk_{$tableName}_{$cKey}` FOREIGN KEY (`$cKey`) REFERENCES `$relTable`(`id`) ON DELETE SET NULL";
                             }
+                            break;
+                        case 'ENUM':
+                            $optsStr = $col['enum_options'] ?? '';
+                            $enumValues = array_map('trim', explode(',', $optsStr));
+                            $sqlValues = "'" . implode("','", array_map('addslashes', $enumValues)) . "'";
+                            $sql .= "  `$cKey` ENUM($sqlValues) NOT NULL $comment,\n";
                             break;
                         default: // VARCHAR(255)
                             $sql .= "  `$cKey` VARCHAR(255) NOT NULL DEFAULT '' $comment,\n"; break;
@@ -252,6 +282,9 @@ class ForgeController extends Controller {
             } elseif ($cType === 'PRICE' || $cType === 'INT') {
                 $colsMappingCode .= "                '$cKey' => '$cLabel',\n";
                 $storeDataCode   .= "                '$cKey' => (float)(\$_POST['$cKey'] ?? 0),\n";
+            } elseif ($cType === 'ENUM') {
+                $colsMappingCode .= "                '$cKey' => '$cLabel',\n";
+                $storeDataCode   .= "                '$cKey' => trim(\$_POST['$cKey'] ?? ''),\n";
             } else {
                 $colsMappingCode .= "                '$cKey' => '$cLabel',\n";
                 $storeDataCode   .= "                '$cKey' => trim(\$_POST['$cKey'] ?? ''),\n";
@@ -407,7 +440,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
         }
 
         unset($_SESSION['forge_sticky']);
-        redirectWith(BASE_URL . '/forge', "Module '$entity' généré ! Accédez à /$entityLower", 'success');
+        redirectWith(BASE_URL . '/forge/dashboard', "Module '$entity' généré ! Accédez à /$entityLower", 'success');
     }
 
     /**
@@ -415,7 +448,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
      */
     public function browse($tableName = null) {
         global $pdo;
-        if (!$tableName) redirect(BASE_URL . '/forge');
+        if (!$tableName) redirect(BASE_URL . '/forge/dashboard');
 
         $rows    = [];
         $columns = [];
@@ -465,7 +498,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
     public function truncate($name) {
         global $pdo;
         $pdo->exec("TRUNCATE TABLE `$name`");
-        redirectWith(BASE_URL . '/forge', "Table '$name' vidée.", 'warning');
+        redirectWith(BASE_URL . '/forge/dashboard', "Table '$name' vidée.", 'warning');
     }
 
     /**
@@ -490,7 +523,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
      */
     public function structure($tableName) {
         global $pdo;
-        if (!$tableName) redirectWith(BASE_URL . '/forge', 'Nom de table invalide.', 'danger');
+        if (!$tableName) redirectWith(BASE_URL . '/forge/dashboard', 'Nom de table invalide.', 'danger');
 
         $existingTables = [];
         try {
@@ -500,7 +533,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
             $stmt = $pdo->query("SHOW FULL COLUMNS FROM `$tableName` ");
             $cols = $stmt->fetchAll();
         } catch (Exception $e) {
-            redirectWith(BASE_URL . '/forge', 'Erreur SQL : ' . $e->getMessage(), 'danger');
+            redirectWith(BASE_URL . '/forge/dashboard', 'Erreur SQL : ' . $e->getMessage(), 'danger');
         }
 
         $this->view('forge/structure', [
@@ -515,7 +548,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
      * Appliquer un ALTER TABLE (Ajouter ou Supprimer)
      */
     public function alter($tableName) {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect(BASE_URL . '/forge');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect(BASE_URL . '/forge/dashboard');
         global $pdo;
 
         $action = $_POST['action'] ?? '';
@@ -586,7 +619,7 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
     public function drop($name) {
         global $pdo;
         $pdo->exec("DROP TABLE IF EXISTS `$name`");
-        redirectWith(BASE_URL . '/forge', "Table '$name' supprimée.", 'danger');
+        redirectWith(BASE_URL . '/forge/dashboard', "Table '$name' supprimée.", 'danger');
     }
 
     /**
@@ -619,6 +652,13 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
                     $relLabel = $col['rel_label'] ?? 'name';
                     $selVal   = ($mode === 'edit') ? "\$data['item']['$cKey']" : "''";
                     $html .= "                    <?php renderSelect('$cKey', '$cLabel', \$data['$relTable'], 'id', '$relLabel', $selVal); ?>\n";
+                    break;
+                case 'ENUM':
+                    $optsStr = $col['enum_options'] ?? '';
+                    $optsArray = array_map('trim', explode(',', $optsStr));
+                    $enumArrayExport = "['" . implode("', '", array_map('addslashes', $optsArray)) . "']";
+                    $selVal   = ($mode === 'edit') ? "\$data['item']['$cKey']" : "''";
+                    $html .= "                    <?php renderEnumSelect('$cKey', '$cLabel', $enumArrayExport, $selVal); ?>\n";
                     break;
                 case 'IMAGE': case 'FILE':
                     $html .= "                    <div class=\"mb-3\">\n";
@@ -673,6 +713,75 @@ $editInputsHtml                    <div class=\"d-grid mt-3\">
         $content = preg_replace("/define\('AUTH_PASS_COL', '.*'\);/", "define('AUTH_PASS_COL', '$authPass');", $content);
 
         file_put_contents($configFile, $content);
-        redirectWith(BASE_URL . '/forge', "Paramètres d'authentification mis à jour.", 'success');
+        redirectWith(BASE_URL . '/forge/dashboard', "Paramètres d'authentification mis à jour.", 'success');
+    }
+
+    /**
+     * Formulaire Web pour créer un nouveau projet
+     */
+    public function newProject() {
+        $this->view('forge/new_project', ['title' => 'Initialiser un nouveau projet']);
+    }
+
+    /**
+     * Traitement de la création de projet (clonage) via Web
+     */
+    public function processNewProject() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect(BASE_URL . '/forge/dashboard');
+
+        $projectName = preg_replace('/[^a-z0-9_-]/i', '-', trim($_POST['project_name'] ?? 'nouveau-projet'));
+        $appName     = trim($_POST['app_name'] ?? 'Mon Application');
+        $dbName      = preg_replace('/[^a-z0-9_]/i', '_', trim($_POST['db_name'] ?? 'ma_base'));
+        $authReq     = isset($_POST['auth_required']) ? 'true' : 'false';
+
+        // Chemin cible : un niveau au dessus du dossier actuel
+        $sourceDir = dirname(APPROOT);
+        $targetDir = dirname($sourceDir) . DIRECTORY_SEPARATOR . $projectName;
+
+        if (is_dir($targetDir)) {
+            redirectWith(BASE_URL . '/forge/newProject', "Le dossier '$projectName' existe déjà.", 'danger');
+        }
+
+        @mkdir($targetDir, 0777, true);
+        if (!is_dir($targetDir)) {
+            redirectWith(BASE_URL . '/forge/newProject', "Impossible de créer le dossier cible. Vérifiez les permissions.", 'danger');
+        }
+
+        // Copie récursive (exclu git, gemini, etc)
+        $exclude = ['.git', '.gemini', 'tmp', 'DocsController.php', 'docs', 'cena', '.vscode'];
+        $this->recursiveCopy($sourceDir, $targetDir, $exclude);
+
+        // Mise à jour du config.php dans la cible
+        $targetConfig = $targetDir . '/config/config.php';
+        if (file_exists($targetConfig)) {
+            $content = file_get_contents($targetConfig);
+            $content = preg_replace("/define\('APP_NAME', '.*'\);/", "define('APP_NAME', '$appName');", $content);
+            $content = preg_replace("/define\('DB_NAME', '.*'\);/", "define('DB_NAME', '$dbName');", $content);
+            $content = preg_replace("/define\('AUTH_REQUIRED', (true|false)\);/", "define('AUTH_REQUIRED', $authReq);", $content);
+            $content = preg_replace("/define\('IS_GENERATOR', (true|false)\);/", "define('IS_GENERATOR', false);", $content);
+            file_put_contents($targetConfig, $content);
+        }
+
+        // Tentative de création de la base (Connexion directe sans base au départ)
+        try {
+            $tempPdo = new PDO("mysql:host=" . DB_HOST, DB_USER, DB_PASS);
+            $tempPdo->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        } catch (Exception $e) {}
+
+        redirectWith(BASE_URL . '/forge/dashboard', "Le projet '$appName' a été créé avec succès dans le dossier : $targetDir", 'success');
+    }
+
+    private function recursiveCopy($src, $dst, $exclude = []) {
+        if (in_array(basename($src), $exclude)) return;
+        if (!is_dir($dst)) @mkdir($dst, 0777, true);
+        $files = scandir($src);
+        foreach ($files as $file) {
+            if ($file === '.' || $file === '..') continue;
+            if (is_dir($src . '/' . $file)) {
+                $this->recursiveCopy($src . '/' . $file, $dst . '/' . $file, $exclude);
+            } else {
+                copy($src . '/' . $file, $dst . '/' . $file);
+            }
+        }
     }
 }

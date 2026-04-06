@@ -20,6 +20,7 @@ $types = [
     'BOOL'          => 'Oui / Non',
     'EMAIL'         => 'Email',
     'RELATION'      => 'Relation (cle etrangere)',
+    'ENUM'          => 'Liste de choix (Enum)',
 ];
 ?>
 
@@ -83,7 +84,7 @@ $types = [
                             <input type="text" name="cols[<?php echo $i; ?>][label]" class="form-control form-control-sm col-label" placeholder="Label visible" value="<?php echo htmlspecialchars($col['label'] ?? ''); ?>">
                         </div>
                         <div class="col-lg-2">
-                            <select name="cols[<?php echo $i; ?>][type]" class="form-select form-select-sm col-type" onchange="toggleRelation(this, <?php echo $i; ?>)">
+                            <select name="cols[<?php echo $i; ?>][type]" class="form-select form-select-sm col-type" onchange="handleTypeChange(this, <?php echo $i; ?>)">
                                 <?php foreach ($types as $val => $lbl): ?>
                                     <option value="<?php echo $val; ?>" <?php echo (($col['type'] ?? '') === $val) ? 'selected' : ''; ?>><?php echo $lbl; ?></option>
                                 <?php endforeach; ?>
@@ -98,11 +99,21 @@ $types = [
                                     <?php endforeach; ?>
                                 </select>
                                 <div id="rel-label-container-<?php echo $i; ?>">
-                                    <select name="cols[<?php echo $i; ?>][rel_label]" id="rel-label-<?php echo $i; ?>" class="form-select form-select-sm col-rel-label">
-                                        <option value="<?php echo htmlspecialchars($col['rel_label'] ?? 'name'); ?>"><?php echo htmlspecialchars($col['rel_label'] ?? 'name'); ?></option>
+                                    <select name="cols[<?php echo $i; ?>][rel_label][]" id="rel-label-<?php echo $i; ?>" class="form-select form-select-sm col-rel-label" multiple title="Maintenez CTRL pour choisir plusieurs">
+                                        <?php 
+                                        $lbls = explode(',', $col['rel_label'] ?? 'name');
+                                        foreach($lbls as $lb): ?>
+                                            <option value="<?php echo htmlspecialchars($lb); ?>" selected><?php echo htmlspecialchars($lb); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
+                                    <div class="text-muted" style="font-size: 0.65rem">Maintenez CTRL pour multi-sélection</div>
                                 </div>
                             </div>
+                        </div>
+                        <!-- Block Enum -->
+                        <div class="col-lg-3 enum-block" id="enum-block-<?php echo $i; ?>" style="<?php echo (($col['type'] ?? '') === 'ENUM') ? '' : 'display:none'; ?>">
+                            <input type="text" name="cols[<?php echo $i; ?>][enum_options]" class="form-control form-control-sm col-enum-options" placeholder="Options (ex: A,B,C)" value="<?php echo htmlspecialchars($col['enum_options'] ?? ''); ?>">
+                            <div class="form-text small" style="font-size: 0.65rem">Séparez par des virgules</div>
                         </div>
                         <div class="col-lg-1 text-end">
                             <button type="button" class="btn btn-outline-danger btn-sm border-0 btn-remove">
@@ -148,7 +159,7 @@ function ajouterColonne() {
             <input type="text" name="cols[${i}][label]" class="form-control form-control-sm col-label" placeholder="Label visible">
         </div>
         <div class="col-lg-2">
-            <select name="cols[${i}][type]" class="form-select form-select-sm col-type" onchange="toggleRelation(this, ${i})">
+            <select name="cols[${i}][type]" class="form-select form-select-sm col-type" onchange="handleTypeChange(this, ${i})">
                 ${opts}
             </select>
         </div>
@@ -159,11 +170,16 @@ function ajouterColonne() {
                     ${tableOpts}
                 </select>
                 <div id="rel-label-container-${i}">
-                    <select name="cols[${i}][rel_label][]" id="rel-label-${i}" class="form-select form-select-sm col-rel-label" multiple title="Maintenez CTRL pour plusieurs">
-                        <option value="name">name (par défaut)</option>
+                    <select name="cols[${i}][rel_label][]" id="rel-label-${i}" class="form-select form-select-sm col-rel-label" multiple title="Maintenez CTRL pour choisir plusieurs">
+                        <option value="name">name</option>
                     </select>
+                    <div class="text-muted" style="font-size: 0.65rem">Maintenez CTRL pour multi-sélection</div>
                 </div>
             </div>
+        </div>
+        <div class="col-lg-3 enum-block" id="enum-block-${i}" style="display:none">
+            <input type="text" name="cols[${i}][enum_options]" class="form-control form-control-sm col-enum-options" placeholder="Options (ex: A,B,C)">
+            <div class="form-text small" style="font-size: 0.65rem">Séparez par des virgules</div>
         </div>
         <div class="col-lg-1 text-end">
             <button type="button" class="btn btn-outline-danger btn-sm border-0 btn-remove">
@@ -207,30 +223,34 @@ function reindexColumns() {
         const relBlock = row.querySelector('.rel-block');
         if (relBlock) {
             relBlock.id = `rel-block-${index}`;
-            const selectType = row.querySelector('.col-type');
-            if(selectType) selectType.setAttribute('onchange', `toggleRelation(this, ${index})`);
-            
-            const selectRelTable = row.querySelector('.col-rel-table');
-            if(selectRelTable) selectRelTable.setAttribute('onchange', `fetchColumns(this, ${index})`);
-
-            const relLabelContainer = row.querySelector('[id^="rel-label-container-"]');
-            if(relLabelContainer) relLabelContainer.id = `rel-label-container-${index}`;
-
             const relLabel = row.querySelector('[id^="rel-label-"]');
             if(relLabel) relLabel.id = `rel-label-${index}`;
+
+            const enumBlock = row.querySelector('.enum-block');
+            if (enumBlock) enumBlock.id = `enum-block-${index}`;
+            
+            const selectType = row.querySelector('.col-type');
+            if(selectType) selectType.setAttribute('onchange', `handleTypeChange(this, ${index})`);
         }
     });
 }
 
+function handleTypeChange(selectEl, idx) {
+    const relBloc = document.getElementById('rel-block-' + idx);
+    const enumBloc = document.getElementById('enum-block-' + idx);
+    if (relBloc) relBloc.style.display = (selectEl.value === 'RELATION') ? '' : 'none';
+    if (enumBloc) enumBloc.style.display = (selectEl.value === 'ENUM') ? '' : 'none';
+}
+
 function toggleRelation(selectEl, idx) {
-    const bloc = document.getElementById('rel-block-' + idx);
-    if (bloc) bloc.style.display = (selectEl.value === 'RELATION') ? '' : 'none';
+    handleTypeChange(selectEl, idx);
 }
 
 async function fetchColumns(selectEl, idx) {
     const tableName = selectEl.value;
     const labelSelect = document.getElementById('rel-label-' + idx);
-    if (!tableName) return;
+    if (!tableName || !labelSelect) return;
+    
     labelSelect.innerHTML = '<option value="">Chargement...</option>';
     try {
         const response = await fetch(`${BASE_URL}/forge/getTableColumns/${tableName}`);
@@ -240,28 +260,28 @@ async function fetchColumns(selectEl, idx) {
             const opt = document.createElement('option');
             opt.value = col;
             opt.textContent = col;
-            if (['nom', 'name', 'libelle', 'title', 'prenom'].includes(col.toLowerCase())) opt.selected = true;
+            if (['nom', 'name', 'libelle', 'title', 'prenom', 'label'].includes(col.toLowerCase())) opt.selected = true;
             labelSelect.appendChild(opt);
         });
-        // Si plusieurs sont sélectionnés par défaut, force le multiple
         labelSelect.multiple = true;
-        labelSelect.setAttribute('title', 'Maintenez Ctrl pour choisir plusieurs champs à concaténer');
     } catch (e) {
         labelSelect.innerHTML = '<option value="name">name</option>';
     }
 }
 
 // Intercepter la soumission pour transformer les tableaux rel_label[] en chaînes à virgules
-document.querySelector('form').addEventListener('submit', function(e) {
-    const selects = document.querySelectorAll('select[multiple].col-rel-label');
+document.getElementById('forgeForm').addEventListener('submit', function(e) {
+    const selects = document.querySelectorAll('select.col-rel-label');
     selects.forEach(sel => {
         const values = Array.from(sel.selectedOptions).map(o => o.value);
-        const hidden = document.createElement('input');
-        hidden.type = 'hidden';
-        hidden.name = sel.name.replace('[]', '');
-        hidden.value = values.join(',');
-        sel.name = 'temp_multiselect'; // Évite le conflit
-        this.appendChild(hidden);
+        if (values.length > 0) {
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = sel.name.replace('[]', '');
+            hidden.value = values.join(',');
+            sel.name = 'temp_multiselect_' + Math.random(); // Évite le conflit
+            this.appendChild(hidden);
+        }
     });
 });
 </script>
